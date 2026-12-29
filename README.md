@@ -76,7 +76,7 @@ Dockerfile on `debian:bookworm` and runs its server as PID 1.
 | `redis`   | Object cache for WordPress (`redis-cache` plugin, PhpRedis). Memory-only, LRU eviction, not published. | internal, `redis:6379` |
 | `ftp`     | vsftpd pointing to the WordPress volume. Single local user, chrooted, no anonymous login; password is a Docker secret. | ports 21 and 21100-21110 (passive) |
 | `adminer` | Adminer (a single PHP file) on its own php-fpm. | `https://<login>.42.fr/adminer/` through NGINX |
-| `website` | Static site in HTML/CSS/JavaScript (no PHP), served by Python's `http.server`. | `https://<login>.42.fr/site/` through NGINX |
+| `website` | Static CV page in plain HTML and CSS (no PHP), served by Python's `http.server`. | `https://<login>.42.fr/site/` through NGINX |
 | `backup`  | **Service of my choice:** `cron` dumps the WordPress database every day (`mariadb-dump`, gzip) into a third named volume and keeps the last 7 dumps. | `/home/<login>/data/backup` |
 
 Why a backup service: the volumes keep the data across restarts, but not

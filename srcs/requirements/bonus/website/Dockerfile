@@ -4,7 +4,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends python3 \
     && rm -rf /var/lib/apt/lists/*
 
-# HTML/CSS/JavaScript only, no PHP. Served under /site/ (nginx proxies it).
+# Plain HTML and CSS only, no PHP. Served under /site/ (nginx proxies it).
 COPY site/ /srv/www/site/
 
 EXPOSE 8080

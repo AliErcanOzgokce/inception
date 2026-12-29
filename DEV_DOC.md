@@ -65,7 +65,7 @@ srcs/
       redis/   Dockerfile  conf/inception.conf
       ftp/     Dockerfile  conf/vsftpd.conf.template   tools/init.sh
       adminer/ Dockerfile  conf/www.conf
-      website/ Dockerfile  site/ (index.html, style.css, app.js)
+      website/ Dockerfile  site/ (index.html, style.css)
       backup/  Dockerfile  tools/init.sh tools/backup.sh
 ```
 
