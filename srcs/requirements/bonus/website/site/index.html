@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inception · the stack</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <p class="eyebrow">42 · Inception</p>
+    <h1>One container is not enough.</h1>
+    <p class="lead">This page is the static-site bonus: plain HTML, CSS and
+      JavaScript, served by its own container and reached through NGINX.</p>
+  </header>
+
+  <main>
+    <section>
+      <h2>How a request travels</h2>
+      <ol class="flow">
+        <li><b>Browser</b><span>HTTPS on port 443</span></li>
+        <li><b>nginx</b><span>TLSv1.2 / TLSv1.3, the only entry point</span></li>
+        <li><b>wordpress</b><span>php-fpm on port 9000</span></li>
+        <li><b>mariadb</b><span>SQL on port 3306</span></li>
+      </ol>
+    </section>
+
+    <section>
+      <h2>Services</h2>
+      <div class="filters" role="group" aria-label="Filter services">
+        <button data-filter="all" class="active">All</button>
+        <button data-filter="mandatory">Mandatory</button>
+        <button data-filter="bonus">Bonus</button>
+      </div>
+      <ul id="services" class="cards"></ul>
+    </section>
+
+    <section>
+      <h2>Rules I kept</h2>
+      <ul class="rules">
+        <li>Every image is built from my own Dockerfile on <code>debian:bookworm</code>.</li>
+        <li>No <code>latest</code> tag, no password in an image or in git.</li>
+        <li>The real server is PID 1: no fake keep-alive command, every entrypoint ends with <code>exec "$@"</code>.</li>
+        <li>Named volumes, stored in <code>/home/&lt;login&gt;/data</code>.</li>
+        <li>One user-defined bridge network: <code>inception</code>.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer>
+    <p>Rendered at <time id="now"></time> · no PHP was harmed.</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+# credentials stay local
+srcs/.env
+secrets/*.txt
+.DS_Store

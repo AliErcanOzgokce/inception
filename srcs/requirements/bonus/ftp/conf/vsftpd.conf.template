@@ -1,0 +1,32 @@
+# Run in the foreground (PID 1), IPv4 only.
+listen=YES
+listen_ipv6=NO
+background=NO
+
+# Only the local user listed in /etc/vsftpd.userlist may log in.
+anonymous_enable=NO
+local_enable=YES
+write_enable=YES
+local_umask=022
+userlist_enable=YES
+userlist_file=/etc/vsftpd.userlist
+userlist_deny=NO
+pam_service_name=vsftpd
+
+# The user is locked inside the WordPress volume.
+chroot_local_user=YES
+allow_writeable_chroot=YES
+local_root=/var/www/html
+secure_chroot_dir=/var/run/vsftpd/empty
+
+# Passive mode: data connections use these published ports. The address
+# sent to the client is the host's, not the container's (set by init.sh).
+pasv_enable=YES
+pasv_min_port=21100
+pasv_max_port=21110
+pasv_address=__FTP_PASV_ADDRESS__
+
+# Needed inside containers (seccomp already applies).
+seccomp_sandbox=NO
+# Transfers are logged to /var/log/vsftpd.log (docker exec ftp cat ...).
+xferlog_enable=YES

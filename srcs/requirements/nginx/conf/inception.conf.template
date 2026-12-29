@@ -1,0 +1,52 @@
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+
+    # __DOMAIN_NAME__ is replaced by tools/init.sh at container start.
+    server_name __DOMAIN_NAME__;
+
+    ssl_certificate     /etc/nginx/ssl/inception.crt;
+    ssl_certificate_key /etc/nginx/ssl/inception.key;
+    # Only TLSv1.2 and TLSv1.3 are accepted (subject requirement).
+    ssl_protocols       TLSv1.2 TLSv1.3;
+
+    # Same volume as the wordpress container, for static files.
+    root  /var/www/html;
+    index index.php index.html;
+
+    location / {
+        try_files $uri $uri/ /index.php?$args;
+    }
+
+    # Docker's internal DNS. With a variable in fastcgi_pass, nginx looks up
+    # "wordpress" at request time instead of only once at startup, so a new
+    # wordpress IP (restart, VM reboot) does not cause 502 errors.
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    set $php_upstream wordpress:9000;
+
+    # PHP files are executed by php-fpm in the wordpress container.
+    location ~ \.php$ {
+        include snippets/fastcgi-php.conf;
+        fastcgi_pass $php_upstream;
+    }
+
+    # --- bonus (`make bonus`). Without the bonus containers these paths
+    # --- return 502; the rest of the site is not affected.
+
+    # Adminer: one PHP file in the adminer container.
+    set $adminer_upstream adminer:9000;
+    location = /adminer { return 301 /adminer/; }
+    location ^~ /adminer/ {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME /var/www/adminer/index.php;
+        fastcgi_pass $adminer_upstream;
+    }
+
+    # Static website (no PHP) served by the website container.
+    set $website_upstream website:8080;
+    location = /site { return 301 /site/; }
+    location ^~ /site/ {
+        proxy_set_header Host $host;
+        proxy_pass http://$website_upstream;
+    }
+}

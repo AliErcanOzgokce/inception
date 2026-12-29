@@ -1,0 +1,13 @@
+[mysqld]
+user                    = mysql
+pid-file                = /run/mysqld/mysqld.pid
+socket                  = /run/mysqld/mysqld.sock
+datadir                 = /var/lib/mysql
+port                    = 3306
+# Listen on every interface so the wordpress container can reach us
+# through the docker network (default would be 127.0.0.1 only).
+bind-address            = 0.0.0.0
+skip-name-resolve
+
+character-set-server    = utf8mb4
+collation-server        = utf8mb4_general_ci

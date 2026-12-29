@@ -1,0 +1,187 @@
+name: inception
+
+services:
+  mariadb:
+    build: requirements/mariadb
+    image: mariadb:inception
+    container_name: mariadb
+    env_file: .env
+    secrets:
+      - db_password
+      - db_root_password
+    volumes:
+      - mariadb:/var/lib/mysql
+    networks:
+      - inception
+    healthcheck:
+      # $$ escapes $ for compose: the variables are expanded inside the container.
+      test: ["CMD-SHELL", "mariadb-admin ping -u $$MYSQL_USER -p$$(cat /run/secrets/db_password) --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: always
+
+  wordpress:
+    build: requirements/wordpress
+    image: wordpress:inception
+    container_name: wordpress
+    env_file: .env
+    environment:
+      # 1 with `make bonus`: init.sh enables the redis cache. A different
+      # value makes compose recreate this container when switching modes.
+      BONUS: ${BONUS:-0}
+    secrets:
+      - db_password
+      - credentials
+    volumes:
+      - wordpress:/var/www/html
+    networks:
+      - inception
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      # bonus: only waited for when the "bonus" profile is active
+      redis:
+        condition: service_started
+        required: false
+    # php-fpm starts only after init.sh has installed WordPress, so an
+    # open port 9000 means the site is ready.
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/9000"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 300s
+    restart: always
+
+  nginx:
+    build: requirements/nginx
+    image: nginx:inception
+    container_name: nginx
+    env_file: .env
+    ports:
+      - "443:443"
+    volumes:
+      # read-only: nginx only serves the files, php-fpm writes them
+      - wordpress:/var/www/html:ro
+    networks:
+      - inception
+    depends_on:
+      wordpress:
+        condition: service_healthy
+    restart: always
+
+  # -------------------------------------------------------------------------
+  # Bonus services: started only by `make bonus` (profile "bonus").
+  # -------------------------------------------------------------------------
+  redis:
+    profiles: [bonus]
+    build: requirements/bonus/redis
+    image: redis:inception
+    container_name: redis
+    networks:
+      - inception
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: always
+
+  ftp:
+    profiles: [bonus]
+    build: requirements/bonus/ftp
+    image: ftp:inception
+    container_name: ftp
+    env_file: .env
+    secrets:
+      - ftp_password
+    ports:
+      - "21:21"
+      - "21100-21110:21100-21110"
+    volumes:
+      - wordpress:/var/www/html
+    networks:
+      - inception
+    depends_on:
+      wordpress:
+        condition: service_healthy
+    restart: always
+
+  adminer:
+    profiles: [bonus]
+    build: requirements/bonus/adminer
+    image: adminer:inception
+    container_name: adminer
+    networks:
+      - inception
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    restart: always
+
+  website:
+    profiles: [bonus]
+    build: requirements/bonus/website
+    image: website:inception
+    container_name: website
+    networks:
+      - inception
+    restart: always
+
+  backup:
+    profiles: [bonus]
+    build: requirements/bonus/backup
+    image: backup:inception
+    container_name: backup
+    env_file: .env
+    secrets:
+      - db_password
+    volumes:
+      - backup:/backup
+    networks:
+      - inception
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    restart: always
+
+# Named volumes whose data is stored in ${DATA_PATH} (/home/<login>/data) on the host.
+volumes:
+  mariadb:
+    name: mariadb
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${DATA_PATH}/mariadb
+  wordpress:
+    name: wordpress
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${DATA_PATH}/wordpress
+  # bonus: database dumps written by the backup service
+  backup:
+    name: backup
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${DATA_PATH}/backup
+
+networks:
+  inception:
+    name: inception
+    driver: bridge
+
+secrets:
+  db_password:
+    file: ../secrets/db_password.txt
+  db_root_password:
+    file: ../secrets/db_root_password.txt
+  credentials:
+    file: ../secrets/credentials.txt
+  ftp_password:
+    file: ../secrets/ftp_password.txt
