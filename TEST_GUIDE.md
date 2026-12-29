@@ -1,263 +1,139 @@
-# Inception: Sıfırdan Test Rehberi
+# Inception: Kolay Test Rehberi
 
-Bu rehber, değerlendirme sayfasındaki (evaluation sheet) bütün adımları temiz bir
-Debian VM'de sırayla denemen içindir. Her adımda **beklenen sonuç** yazıyor;
-hepsi tutuyorsa projen değerlendirmeye hazırdır.
+Docker ve FileZilla kurulu, proje `~/inception` klasörüne klonlanmış olmalı.
 
-> Komutların hepsi **VM içinde** çalıştırılır. Tarayıcı adımlarını VM'deki
-> tarayıcıdan yap. `curl` ile yapılan kontroller tarayıcı açmadan da görmeni sağlar.
+Aşağıda **`zkayadib`** yazan her yere kendi 42 login'ini yaz.
 
 ---
 
-## 0. Başlamadan: login değişkeni
-
-Bütün komutlar bu iki değişkeni kullanıyor. Her yeni terminalde önce bunu çalıştır
-(`zkayadib` yerine kendi 42 login'ini yaz):
+## 1. Kurulum
 
 ```bash
-L=zkayadib
-D=$L.42.fr
-```
-
----
-
-## 1. VM ve Docker kurulumu (bir kez)
-
-Debian 13 (trixie) VM içinde:
-
-```bash
-sudo apt-get update
-sudo apt-get install -y ca-certificates curl git make openssl
-sudo install -m 0755 -d /etc/apt/keyrings
-sudo curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
-echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian $(. /etc/os-release && echo $VERSION_CODENAME) stable" | sudo tee /etc/apt/sources.list.d/docker.list
-sudo apt-get update
-sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-sudo usermod -aG docker $USER
-```
-
-Oturumu kapatıp aç (ya da `newgrp docker`), sonra kontrol et:
-
-```bash
-docker compose version     # v2.20 veya üstü olmalı
-docker run --rm hello-world
-```
-
----
-
-## 2. Ön hazırlık: değerlendirmedeki temizlik komutu
-
-Değerlendirici önce her şeyi siler. Aynısını yap:
-
-```bash
-docker stop $(docker ps -qa); docker rm $(docker ps -qa); docker rmi -f $(docker images -qa); docker volume rm $(docker volume ls -q); docker network rm $(docker network ls -q) 2>/dev/null
-sudo rm -rf /home/$L/data/*
-```
-
-Sonra repoyu **boş bir klasöre** klonla:
-
-```bash
-rm -rf ~/eval && mkdir ~/eval && cd ~/eval
-git clone https://github.com/AliErcanOzgokce/inception.git
-cd inception
-ls -A
-```
-
-**Beklenen:** `Makefile`, `srcs/`, `secrets/`, `README.md`, `USER_DOC.md`, `DEV_DOC.md` var.
-
-Şifre dosyalarını ve `.env`'yi oluştur, alan adını ekle:
-
-```bash
-make setup LOGIN=$L
-grep -q "$D" /etc/hosts || echo "127.0.0.1 $D" | sudo tee -a /etc/hosts
-```
-
-**Beklenen:** `srcs/.env` ve `secrets/*.txt` oluştu. `grep LOGIN srcs/.env` login'ini gösteriyor.
-
----
-
-## 3. Genel talimatlar: okunarak yapılan kontroller
-
-Her satırın çıktısı **boş** olmalı (yani hiçbir şey bulunamamalı):
-
-```bash
-grep -nE 'network(_mode)?: *host|links:' srcs/docker-compose.yml
-grep -rn -- '--link' Makefile srcs
-grep -rnE 'tail -f|sleep infinity|while true' Makefile srcs
-grep -rn 'ENTRYPOINT.*&' srcs
-grep -rh '^FROM' srcs --include=Dockerfile | grep -v 'debian:bookworm'
-git ls-files | grep -E 'secrets/.+\.txt|srcs/\.env$'
-```
-
-Bunlar ise **bir şey göstermeli**:
-
-```bash
-grep -n '^networks:' srcs/docker-compose.yml   # networks tanımı var
-head -1 README.md                              # *This project has been created ... by <login>.*
-grep '^## ' README.md                          # Description, Instructions, Resources
-wc -l USER_DOC.md DEV_DOC.md                   # ikisi de dolu
-```
-
----
-
-## 4. Makefile'ı çalıştır
-
-```bash
+cd ~/inception
+make setup LOGIN=zkayadib
+echo "127.0.0.1 zkayadib.42.fr" | sudo tee -a /etc/hosts
 make
 ```
 
-**Beklenen:** Birkaç dakika sürer, hata vermeden biter.
+`make` birkaç dakika sürer. Hata vermeden bitmesi yeterli.
 
 ---
 
-## 5. Docker temelleri, ağ ve volume'lar
+## 2. Çalışıyor mu?
 
 ```bash
-cd srcs && docker compose ps && cd ..
-docker images
-docker network ls
-docker volume ls
-docker volume inspect wordpress | grep device
-docker volume inspect mariadb   | grep device
+make ps
 ```
 
-**Beklenen:**
-- 3 konteyner `Up`; mariadb ve wordpress `(healthy)`.
-- `IMAGE` sütunu `nginx:inception`, `wordpress:inception`, `mariadb:inception` gösteriyor; **`sha256:...` görünmüyor**.
-- `inception` ağı listede.
-- `device` satırı `/home/<login>/data/wordpress` ve `/home/<login>/data/mariadb`.
-
-Named volume olduğunu göster:
-
-```bash
-docker inspect -f '{{range .Mounts}}{{.Type}} {{.Destination}}{{println}}{{end}}' wordpress
-```
-
-**Beklenen:** `volume /var/www/html`
+✅ 3 satır görmelisin: `mariadb`, `nginx`, `wordpress`. Hepsi **Up**, mariadb ve wordpress **(healthy)**.
 
 ---
 
-## 6. NGINX ve TLS
+## 3. Siteyi aç
+
+Tarayıcıda: **https://zkayadib.42.fr**
+
+- "Güvenli değil" uyarısı çıkar → **Gelişmiş → Devam et**. (Sertifikayı kendimiz imzaladık, bu normal.)
+- ✅ WordPress sitesi açılmalı, kurulum sayfası **çıkmamalı**.
+
+**http://zkayadib.42.fr** (s'siz) ise ❌ **açılmamalı**. Tarayıcı kendiliğinden https'e geçebilir; emin olmak için:
 
 ```bash
-curl -m 5 -I http://$D            # HTTP kapalı olmalı
-curl -kI https://$D               # HTTPS açık olmalı
+curl -I http://zkayadib.42.fr
 ```
 
-**Beklenen:** İlki `Connection refused` ya da zaman aşımı. İkincisi `HTTP/1.1 200 OK`.
-
-```bash
-echo | openssl s_client -connect $D:443 -tls1_2 2>/dev/null | grep "New,"
-echo | openssl s_client -connect $D:443 -tls1_3 2>/dev/null | grep "New,"
-echo | openssl s_client -connect $D:443 -tls1_1 -cipher 'DEFAULT@SECLEVEL=0' 2>&1 | grep -i alert
-```
-
-**Beklenen:** TLSv1.2 ve TLSv1.3 bağlanıyor, TLSv1.1 `alert protocol version` ile reddediliyor.
-
-```bash
-docker ps --format '{{.Names}} {{.Ports}}'
-```
-
-**Beklenen:** Dışarıya açık (`0.0.0.0:...->`) tek port `443`.
-
-**Tarayıcıda:** `https://<login>.42.fr` aç, sertifika uyarısını kabul et. WordPress sitesi
-açılmalı, **kurulum sayfası görünmemeli**.
+✅ `Connection refused` görmelisin.
 
 ---
 
-## 7. WordPress
+## 4. WordPress'e gir
 
-Kullanıcılar ve şifreler:
+Şifreler:
 
 ```bash
-docker exec wordpress wp user list --allow-root --fields=user_login,roles
 cat secrets/credentials.txt
 ```
 
-**Beklenen:** İki kullanıcı: login'in (`administrator`) ve `editor42` (`author`).
-Yönetici adında `admin` geçmiyor.
+- `WP_ADMIN_PASSWORD` → yönetici (kullanıcı adı: login'in)
+- `WP_USER_PASSWORD` → yazar (kullanıcı adı: `editor42`)
 
-**Tarayıcıda yorum ekle:**
-1. `https://<login>.42.fr/wp-login.php` → `editor42` ve `WP_USER_PASSWORD` ile gir.
-2. "Hello world!" yazısını aç, yorum yaz, gönder.
-3. Yorum onay bekleyebilir (normal). Yönetici olarak gir → **Comments** → onayla.
+Giriş adresi: **https://zkayadib.42.fr/wp-login.php**
 
-**Tarayıcıda sayfa düzenle:**
-1. Yönetici olarak gir → **Pages** → **Sample Page** → **Edit**.
-2. Metni değiştir → **Save/Update** → sayfayı sitede aç, değişikliği gör.
+**Yorum yaz:**
+1. `editor42` ile gir.
+2. Siteye dön, "Hello world!" yazısını aç, bir yorum yaz.
+3. Yorum "onay bekliyor" diyebilir, bu normal.
+4. Çıkış yap, **yönetici** ile gir → **Comments** → yorumu **Approve** et.
+5. ✅ Yorum sitede görünüyor.
 
-Tarayıcısız alternatif (aynı sonucu verir):
-
-```bash
-docker exec wordpress wp comment create --comment_post_ID=1 --comment_content="test yorumu" --user=editor42 --comment_approved=1 --allow-root
-curl -sk "https://$D/?p=1" | grep "test yorumu"
-
-P=$(docker exec wordpress wp post list --post_type=page --name=sample-page --field=ID --allow-root)
-docker exec wordpress wp post update $P --post_content="Sayfa duzenlendi" --allow-root
-curl -sk "https://$D/?page_id=$P" | grep "Sayfa duzenlendi"
-```
-
-Dockerfile'larda nginx olmadığını göster:
-
-```bash
-grep -i nginx srcs/requirements/wordpress/Dockerfile srcs/requirements/mariadb/Dockerfile
-```
-
-**Beklenen:** Çıktı boş.
+**Sayfa düzenle:**
+1. Yönetici ile → **Pages → Sample Page → Edit**.
+2. Bir cümle değiştir → **Save**.
+3. ✅ Sayfayı sitede aç, değişiklik görünüyor.
 
 ---
 
-## 8. MariaDB
+## 5. Veritabanına gir
+
+Root şifresini kopyala:
 
 ```bash
 cat secrets/db_root_password.txt
+```
+
+Gir (şifreyi yapıştır, ekranda görünmez, Enter'a bas):
+
+```bash
 docker exec -it mariadb mariadb -u root -p
 ```
 
-Şifreyi yapıştır, sonra:
+İçeride sırayla:
 
 ```sql
 SHOW DATABASES;
 USE wordpress;
 SHOW TABLES;
 SELECT user_login FROM wp_users;
-SELECT comment_author, comment_content FROM wp_comments;
 EXIT;
 ```
 
-**Beklenen:** `wordpress` veritabanı dolu; iki kullanıcı ve eklediğin yorum görünüyor.
-
-```bash
-docker exec mariadb mariadb -u root -e 'SELECT 1'            # şifresiz: reddedilmeli
-timeout 3 bash -c '</dev/tcp/127.0.0.1/3306' && echo ACIK || echo KAPALI
-```
-
-**Beklenen:** İlki `Access denied`. İkincisi `KAPALI` (3306 dışarıya açık değil).
+✅ `wordpress` veritabanı var, tablolar dolu, 2 kullanıcı görünüyor.
 
 ---
 
-## 9. PID 1 ve çökme sonrası yeniden başlama
+## 6. Ağ ve volume'lar
 
 ```bash
-for c in nginx wordpress mariadb; do echo "$c: $(docker exec $c cat /proc/1/comm)"; done
+docker network ls
+docker volume ls
+docker volume inspect wordpress | grep device
+docker volume inspect mariadb | grep device
 ```
 
-**Beklenen:** `nginx`, `php-fpm8.2`, `mariadbd` (bash, sleep, tail değil).
+✅ `inception` ağı var.
+✅ `device` satırlarında `/home/zkayadib/data/...` yazıyor.
+
+---
+
+## 7. Çökme testi
+
+MariaDB'yi çökert:
 
 ```bash
 docker exec mariadb sh -c 'kill 1'
-sleep 10
-docker inspect -f '{{.RestartCount}} {{.State.Status}}' mariadb
-curl -skI https://$D | head -1
 ```
 
-**Beklenen:** `1 running` ve site yine `200`.
+10 saniye bekle, sonra:
 
-> Çökmeyi `docker kill` ile gösterme: Docker onu "bilerek durduruldu" sayar ve yeniden başlatmaz.
+```bash
+make ps
+```
+
+✅ mariadb kendiliğinden yeniden **Up** olmuş. Site hâlâ açılıyor.
 
 ---
 
-## 10. Kalıcılık: VM'i yeniden başlat
+## 8. Yeniden başlatma testi
 
 ```bash
 sudo reboot
@@ -266,212 +142,121 @@ sudo reboot
 VM açılınca:
 
 ```bash
-L=zkayadib; D=$L.42.fr
-cd ~/eval/inception
-docker ps                 # konteynerler kendiliğinden kalkmış olmalı
+cd ~/inception
 make
-cd srcs && docker compose ps && cd ..
-curl -skI https://$D | head -1
-curl -sk "https://$D/?p=1" | grep -c "test yorumu"
 ```
 
-**Beklenen:**
-- Konteynerler `Up`.
-- `docker compose ps` imaj adlarını gösteriyor (`sha256` yok).
-- Site `200`.
-- Yorum ve sayfa değişikliği hâlâ duruyor.
+✅ Site açılıyor, **yazdığın yorum ve sayfa değişikliği hâlâ duruyor**.
 
 ---
 
-## 11. Yapılandırma değişikliği (port değiştirme)
+## 9. Port değiştirme (değerlendirmede istenecek)
 
-Değerlendirici bir portu değiştirmeni isteyecek. Her senaryodan sonra
-`git checkout -- .` ile dosyaları geri al.
+En sık istenen: siteyi 443 yerine **8443** portundan açmak.
 
-### A. Dışarıya açık port: 443 → 8443 (en olası istek)
+**1)** Dosyayı aç:
 
 ```bash
-sed -i 's/"443:443"/"8443:443"/' srcs/docker-compose.yml
+nano srcs/docker-compose.yml
+```
+
+`"443:443"` satırını bul, **`"8443:443"`** yap. Kaydet: `Ctrl+O`, `Enter`, `Ctrl+X`.
+
+**2)** Yeniden başlat ve WordPress'e yeni adresi söyle:
+
+```bash
 make down && make
-docker exec wordpress wp option update home    https://$D:8443 --allow-root
-docker exec wordpress wp option update siteurl https://$D:8443 --allow-root
-curl -skI https://$D:8443 | head -1
+docker exec wordpress wp option update home https://zkayadib.42.fr:8443 --allow-root
+docker exec wordpress wp option update siteurl https://zkayadib.42.fr:8443 --allow-root
 ```
 
-**Beklenen:** `200`. Tarayıcıda `https://<login>.42.fr:8443`.
+✅ Tarayıcıda **https://zkayadib.42.fr:8443** açılıyor.
 
-Geri al:
-
-```bash
-docker exec wordpress wp option update home    https://$D --allow-root
-docker exec wordpress wp option update siteurl https://$D --allow-root
-git checkout -- . && make down && make
-```
-
-### B. NGINX iç portu: 443 → 8443 (dışarısı 443 kalır)
+**3)** Geri al:
 
 ```bash
-sed -i 's/listen 443 ssl;/listen 8443 ssl;/; s/listen \[::\]:443 ssl;/listen [::]:8443 ssl;/' srcs/requirements/nginx/conf/inception.conf.template
-sed -i 's/"443:443"/"443:8443"/' srcs/docker-compose.yml
+docker exec wordpress wp option update home https://zkayadib.42.fr --allow-root
+docker exec wordpress wp option update siteurl https://zkayadib.42.fr --allow-root
+git checkout -- srcs/docker-compose.yml
 make down && make
-curl -skI https://$D | head -1
-git checkout -- . && make down && make
 ```
 
-### C. php-fpm: 9000 → 9001 (üç dosya)
-
-```bash
-sed -i 's/listen = 0.0.0.0:9000/listen = 0.0.0.0:9001/' srcs/requirements/wordpress/conf/www.conf
-sed -i 's/set \$php_upstream wordpress:9000;/set $php_upstream wordpress:9001;/' srcs/requirements/nginx/conf/inception.conf.template
-sed -i 's|/dev/tcp/127.0.0.1/9000|/dev/tcp/127.0.0.1/9001|' srcs/docker-compose.yml
-make down && make
-curl -skI https://$D | head -1
-git checkout -- . && make down && make
-```
-
-### D. MariaDB: 3306 → 3307
-
-```bash
-sed -i 's/^port .*= 3306/port                    = 3307/' srcs/requirements/mariadb/conf/50-server.cnf
-sed -i 's/mariadb -h mariadb -u/mariadb -h mariadb -P 3307 -u/; s/--dbhost=mariadb:3306/--dbhost=mariadb:3307/' srcs/requirements/wordpress/tools/init.sh
-make down && make
-docker exec wordpress wp config set DB_HOST mariadb:3307 --allow-root
-curl -skI https://$D | head -1
-```
-
-Geri al:
-
-```bash
-docker exec wordpress wp config set DB_HOST mariadb:3306 --allow-root
-git checkout -- . && make down && make
-```
-
-**Beklenen (her senaryo):** Değişiklikten sonra site `200`, geri aldıktan sonra yine `200`.
+> Başka bir port istenirse hangi dosyaların değişeceği `DEV_DOC.md` içindeki tabloda yazıyor.
 
 ---
 
-## 12. Bonus
+## 10. Bonus
 
 ```bash
 make bonus
-cd srcs && docker compose --profile bonus ps && cd ..
+make ps
 ```
 
-**Beklenen:** 8 konteyner `Up`, imaj adları servis adlarıyla aynı (`sha256` yok).
+✅ 8 satır: `adminer`, `backup`, `ftp`, `mariadb`, `nginx`, `redis`, `website`, `wordpress`.
 
-```bash
-for c in redis ftp adminer website backup; do echo "$c: $(docker exec $c cat /proc/1/comm)"; done
-```
+**CV sitesi:** Tarayıcıda **https://zkayadib.42.fr/site/** → ✅ CV sayfası açılıyor.
 
-**Beklenen:** `redis-server`, `vsftpd`, `php-fpm8.2`, `python3`, `cron`.
+**Adminer:** Tarayıcıda **https://zkayadib.42.fr/adminer/**
 
-### Redis
-
-```bash
-docker exec wordpress wp redis status --allow-root | grep Status
-curl -sk https://$D > /dev/null; docker exec redis redis-cli dbsize
-```
-
-**Beklenen:** `Status: Connected` ve 0'dan büyük bir sayı.
-
-### Statik site (CV)
-
-```bash
-curl -skI https://$D/site/ | head -1
-```
-
-**Tarayıcıda:** `https://<login>.42.fr/site/` → CV sayfası.
-
-### Adminer
-
-**Tarayıcıda:** `https://<login>.42.fr/adminer/`
-
-| Alan | Değer |
+| Alan | Ne yazacaksın |
 |---|---|
 | System | MySQL / MariaDB |
 | Server | `mariadb` |
-| Username | `grep MYSQL_USER srcs/.env` |
-| Password | `cat secrets/db_password.txt` |
+| Username | `wpuser` |
+| Password | `cat secrets/db_password.txt` çıktısı |
 | Database | `wordpress` |
 
-**Beklenen:** Giriş yapılıyor, `wp_users` ve diğer tablolar görünüyor.
+✅ Giriş yapınca tablolar görünüyor.
 
-### FTP
+**FTP (FileZilla):**
+
+Şifre: `cat secrets/ftp_password.txt`
+
+| Alan | Ne yazacaksın |
+|---|---|
+| Host | `zkayadib.42.fr` |
+| Username | `ftp42` |
+| Password | yukarıdaki şifre |
+| Port | `21` |
+
+**Quickconnect**'e bas. Şifreleme uyarısı çıkarsa düz FTP'yi kabul et.
+✅ Sağ tarafta WordPress dosyaları (`wp-config.php`, `wp-content` ...) görünüyor.
+✅ Bir dosyayı sağa sürükle → yükleniyor.
+
+**Redis:**
 
 ```bash
-FU=$(grep ^FTP_USER srcs/.env | cut -d= -f2); FP=$(cat secrets/ftp_password.txt)
-curl -s ftp://$FU:$FP@$D/ --list-only | head
-echo "ftp testi" > /tmp/ftp.txt
-curl -s -T /tmp/ftp.txt ftp://$FU:$FP@$D/ftp-test.txt
-docker exec wordpress ls -l /var/www/html/ftp-test.txt
-curl -sk https://$D/ftp-test.txt
-curl -s ftp://$FU:yanlis@$D/ --list-only; echo "kod: $?"     # yanlış şifre
-curl -s ftp://$D/ --list-only; echo "kod: $?"                # anonim giriş
-curl -s -Q "DELE ftp-test.txt" ftp://$FU:$FP@$D/ -o /dev/null
+docker exec wordpress wp redis status --allow-root | grep Status
 ```
 
-**Beklenen:**
-- Listede `wp-config.php` var.
-- Yüklenen dosyanın sahibi `www-data` ve sitede `ftp testi` görünüyor.
-- Yanlış şifre ve anonim giriş başarısız (kod 0 değil).
+✅ `Status: Connected`
 
-FileZilla ile: Host `<login>.42.fr`, Port `21`, kullanıcı `FTP_USER`, şifre `secrets/ftp_password.txt`.
-
-### Backup (kendi seçtiğim servis)
+**Backup:**
 
 ```bash
 docker exec backup backup.sh
-sudo ls -l /home/$L/data/backup
-docker exec backup cat /etc/cron.d/inception-backup
+sudo ls /home/zkayadib/data/backup
 ```
 
-**Beklenen:** Yeni bir `wordpress_<tarih>.sql.gz` dosyası ve her gün 03:00'te çalışan cron satırı.
-
-### Bonus açıkken yeniden başlatma
-
-```bash
-sudo reboot
-```
-
-Açılınca Redis, site, `/site/`, `/adminer/` ve FTP kontrollerini tekrarla. Hepsi aynı sonucu vermeli.
+✅ `wordpress_<tarih>.sql.gz` dosyası oluştu.
 
 ---
 
-## 13. Zorunlu kısma dönüş ve temizlik
+## 11. Bitirince
 
 ```bash
-make down && make
-docker ps --format '{{.Names}}'
-docker exec wordpress test -f wp-content/object-cache.php && echo VAR || echo yok
+make down      # durdurur, veriler kalır
+make fclean    # her şeyi siler, veriler dahil
 ```
-
-**Beklenen:** Sadece 3 konteyner; Redis önbellek dosyası `yok`; site `200`.
-
-```bash
-make fclean
-docker ps -a; docker volume ls; ls /home/$L/data
-```
-
-**Beklenen:** Konteyner ve volume yok, `/home/<login>/data` silinmiş.
-
-```bash
-make
-docker exec wordpress wp comment list --allow-root --field=comment_content
-```
-
-**Beklenen:** Temiz kurulum; eski test yorumların yok.
 
 ---
 
-## Sorun çıkarsa
+## Bir şey ters giderse
 
-| Belirti | Muhtemel sebep | Bak |
-|---|---|---|
-| `missing secrets/...` | `make setup` çalıştırılmadı | `make setup LOGIN=$L` |
-| Site açılmıyor, `Could not resolve host` | `/etc/hosts` satırı yok | `grep 42.fr /etc/hosts` |
-| `Connection refused` | nginx çalışmıyor | `make ps`, `docker logs nginx` |
-| `502 Bad Gateway` | nginx php-fpm'e ulaşamıyor | `docker logs wordpress`, port eşleşmesi |
-| `Error establishing a database connection` | WordPress MariaDB'ye bağlanamıyor | `DB_HOST`, `docker logs mariadb` |
-| Konteyner sürekli `Restarting` | `init.sh` hata veriyor | `docker logs <servis>` |
-| `docker compose ps` dosya bulamıyor | Kök klasörde çalıştırıldı | `cd srcs` ya da `make ps` |
-| Port değişikliğinden sonra site 443'e yönlendiriyor | WordPress adresi eski | `wp option update home/siteurl` |
+| Ne oldu | Ne yap |
+|---|---|
+| `missing secrets/...` | `make setup LOGIN=zkayadib` |
+| Site hiç açılmıyor | `/etc/hosts` satırını ekledin mi? `grep 42.fr /etc/hosts` |
+| `502 Bad Gateway` | Biraz bekle, olmazsa `make down && make` |
+| Konteyner sürekli yeniden başlıyor | `docker logs <adı>` ile hatayı oku |
+| Hiçbir şey çalışmıyor | `make fclean`, sonra `make` |
