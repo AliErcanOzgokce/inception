@@ -12,7 +12,7 @@ Okuma sırası önerisi:
 | 2 | 4-6 | Makefile ve docker-compose.yml'deki her satırı açıklamak |
 | 3 | 7-9 | Üç servisin Dockerfile'ını ve init.sh'ını açıklamak |
 | 4 | 10-12 | PID 1, volume, secret, ağ ve TLS'i birer dakikada anlatmak |
-| 5 | 13-15 | Bonusları anlatmak, port değiştirmek, soruları cevaplamak |
+| 5 | 13-16 | Kalıcılığı anlatmak, port değiştirmek, soruları cevaplamak |
 
 ---
 
@@ -123,8 +123,7 @@ inception/
 ├── secrets/                  Şifre dosyaları (git'e girmez)
 │   ├── db_password.txt
 │   ├── db_root_password.txt
-│   ├── credentials.txt
-│   └── ftp_password.txt      (bonus)
+│   └── credentials.txt
 └── srcs/
     ├── docker-compose.yml    Bütün servislerin tarifi
     ├── .env.example          .env için şablon (şifre yok)
@@ -132,8 +131,7 @@ inception/
     └── requirements/
         ├── mariadb/    Dockerfile, conf/50-server.cnf, tools/init.sh
         ├── wordpress/  Dockerfile, conf/www.conf, tools/init.sh
-        ├── nginx/      Dockerfile, conf/inception.conf.template, tools/init.sh
-        └── bonus/      redis, ftp, adminer, website, backup
+        └── nginx/      Dockerfile, conf/inception.conf.template, tools/init.sh
 ```
 
 **Neden böyle?** (savunmada sorulur)
@@ -153,7 +151,6 @@ LOGIN     ?= $(shell whoami)
 DATA_PATH ?= /home/$(LOGIN)/data
 COMPOSE    = docker compose -f srcs/docker-compose.yml
 export BUILDX_NO_DEFAULT_ATTESTATIONS := 1
-COMPOSE_ALL = $(COMPOSE) --profile bonus
 ```
 
 | Satır | Ne yapıyor |
@@ -162,15 +159,13 @@ COMPOSE_ALL = $(COMPOSE) --profile bonus
 | `LOGIN ?= ...` | `.env` yoksa login'i `whoami` ile bulur. `?=` "daha önce tanımlanmadıysa" demek. |
 | `COMPOSE = ...` | Uzun komutu kısaltır. Compose dosyası `srcs/` içinde olduğu için `-f` ile yolu veriyoruz. |
 | `BUILDX_NO_DEFAULT_ATTESTATIONS` | Yeni Docker sürümlerinde her derlemede imaja değişen bir ek (provenance) konuyor. Bu ek kapatılmazsa ikinci `make` sonrası `docker compose ps` imaj adı yerine `sha256:...` gösteriyordu. |
-| `COMPOSE_ALL` | Bonus servislerini de gören hâli. `down`, `stop`, `clean` gibi komutlar bonusları da kapsasın diye. |
 
 ### Hedefler (target)
 
 | Komut | Ne yapar |
 |---|---|
 | `make setup` | `srcs/.env` ve `secrets/*.txt` dosyalarını rastgele şifrelerle oluşturur (sadece eksik olanları) |
-| `make` | Veri klasörlerini açar, zorunlu 3 servisi derler ve başlatır |
-| `make bonus` | Aynısı, artı 5 bonus servisi |
+| `make` | Veri klasörlerini açar, 3 servisi derler ve başlatır |
 | `make ps` | Konteynerlerin durumu |
 | `make logs` | Bütün logları canlı izle |
 | `make stop` / `make start` | Silmeden durdur / başlat |
@@ -182,13 +177,12 @@ COMPOSE_ALL = $(COMPOSE) --profile bonus
 ```makefile
 all: check
 	mkdir -p $(DATA_PATH)/mariadb $(DATA_PATH)/wordpress
-	BONUS=0 $(COMPOSE) up -d --build
+	$(COMPOSE) up -d --build
 ```
 
 - `all: check` → önce `check` hedefi çalışır: `.env` ve şifre dosyaları yoksa durur.
 - `mkdir -p` → volume'ların göstereceği klasörler. **Klasör yoksa volume bağlanamaz.**
 - `up -d --build` → `-d` arka planda çalıştırır, `--build` imajları derler (değişmeyen adımlar cache'ten gelir).
-- `BONUS=0` → WordPress'e "bonus modu kapalı" der (bkz. bölüm 13).
 
 Makefile'da kabuk değişkenleri `$$f` diye yazılır, çünkü tek `$` Make'in kendisine ait.
 Satır başındaki `@` komutun ekrana yazılmasını engeller.
@@ -225,7 +219,6 @@ WP_USER=editor42
 | `db_password.txt` | WordPress'in veritabanı kullanıcısının şifresi |
 | `db_root_password.txt` | MariaDB root şifresi |
 | `credentials.txt` | `WP_ADMIN_PASSWORD=...` ve `WP_USER_PASSWORD=...` |
-| `ftp_password.txt` | FTP kullanıcısının şifresi (bonus) |
 
 İkisi de `.gitignore` sayesinde **git'e girmez**. Repoda şifre bulunursa not 0 olur.
 
@@ -279,9 +272,6 @@ mariadb:
 depends_on:
   mariadb:
     condition: service_healthy     # mariadb HAZIR olmadan başlama
-  redis:
-    condition: service_started
-    required: false                # redis sadece bonusta var; yoksa bekleme
 healthcheck:
   test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/9000"]
   start_period: 300s
@@ -448,7 +438,7 @@ FROM debian:bookworm
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         php8.2-fpm php8.2-mysql php8.2-curl php8.2-gd php8.2-mbstring \
-        php8.2-xml php8.2-zip php8.2-intl php8.2-redis \
+        php8.2-xml php8.2-zip php8.2-intl \
         mariadb-client curl ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /run/php
@@ -468,7 +458,6 @@ CMD ["php-fpm8.2", "-F"]
 |---|---|
 | `php8.2-fpm` | PHP kodunu çalıştıran süreç yöneticisi. |
 | `php8.2-mysql` | Olmazsa WordPress veritabanına bağlanamaz. |
-| `php8.2-redis` | Bonus: Redis önbelleği için. |
 | `mariadb-client` | Veritabanının hazır olmasını beklemek için. |
 | **WP-CLI** (`wp`) | WordPress'i tarayıcıdaki kurulum ekranı olmadan komut satırından kurar. Hazır Docker imajı değil, tek dosyalık bir araç. |
 | `WORKDIR /var/www/html` | Sonraki komutlar bu klasörde çalışır. |
@@ -515,10 +504,9 @@ Sırasıyla:
    - `wp config create` → `wp-config.php` dosyasını üretir. `--dbhost=mariadb:3306` servis adı ve port.
    - `wp core install` → tabloları, siteyi ve **yöneticiyi** kurar. Kurulum ekranını bu yüzden görmeyiz.
    - `wp user create ... --role=author` → ikinci kullanıcı (`editor42`).
-6. **Bonus modunda Redis'i aç**, değilse kapat (bölüm 13).
-7. `chown -R www-data:www-data /var/www/html` → dosyalar php-fpm'in kullanıcısına ait olsun,
+6. `chown -R www-data:www-data /var/www/html` → dosyalar php-fpm'in kullanıcısına ait olsun,
    yoksa resim yükleme çalışmaz.
-8. `exec "$@"` → php-fpm PID 1 olur.
+7. `exec "$@"` → php-fpm PID 1 olur.
 
 `--allow-root`: WP-CLI güvenlik için root olarak çalışmayı reddeder. Script konteynerde root
 olarak çalıştığı için izni açıkça veriyoruz.
@@ -695,72 +683,7 @@ curl -I http://<login>.42.fr                                                    
 
 ---
 
-## 13. Bonus servisleri
-
-`make bonus` ile 5 servis daha başlar. Hepsi compose dosyasında `profiles: [bonus]` ile işaretli,
-bu yüzden düz `make` onları başlatmaz. Her biri kendi Dockerfile'ı ile `debian:bookworm` üzerinde
-ve her birinde PID 1 gerçek sunucu.
-
-| Servis | Ne yapar | PID 1 | Erişim |
-|---|---|---|---|
-| **redis** | WordPress için önbellek | `redis-server` | Sadece iç ağ |
-| **ftp** | WordPress dosyalarına FTP erişimi | `vsftpd` | Port 21 ve 21100-21110 |
-| **adminer** | Tarayıcıdan veritabanı yönetimi | `php-fpm8.2` | `https://<login>.42.fr/adminer/` |
-| **website** | PHP'siz statik CV sayfası | `python3` | `https://<login>.42.fr/site/` |
-| **backup** | Her gün veritabanı yedeği (kendi seçtiğim servis) | `cron` | `/home/<login>/data/backup` |
-
-### Redis
-
-- `conf/inception.conf`: `bind 0.0.0.0` (WordPress bağlanabilsin), `daemonize no` (ön planda),
-  `maxmemory 64mb` + `allkeys-lru` (bellek dolunca en az kullanılanı sil), `save ""` (diske yazma, saf önbellek).
-- WordPress tarafı: `make bonus` WordPress'e `BONUS=1` ortam değişkenini verir. `init.sh` bunu görünce
-  `redis-cache` eklentisini kurar ve önbelleği açar. Düz `make` ile `BONUS=0` olur ve önbellek
-  dosyası kaldırılır; WordPress Redis'siz de çalışır.
-- `BONUS` değeri değişince compose WordPress konteynerini kendiliğinden yeniden oluşturur;
-  modlar arasında geçişi bu sağlar.
-
-```bash
-docker exec wordpress wp redis status --allow-root   # Status: Connected
-```
-
-### FTP (vsftpd)
-
-- Tek kullanıcı (`FTP_USER`, varsayılan `ftp42`), şifresi `secrets/ftp_password.txt` (secret).
-- Kullanıcı `/var/www/html` klasörüne kilitli (`chroot_local_user=YES`), anonim giriş kapalı.
-- FTP kullanıcısı `www-data` ile aynı kullanıcı numarasına (uid 33) sahip. Böylece yüklediği
-  dosyalar `www-data`'ya ait olur ve WordPress onları okuyup güncelleyebilir.
-- **Pasif mod:** Veri bağlantıları 21100-21110 portlarından gider. `pasv_address` istemciye
-  hangi adrese bağlanacağını söyler (`FTP_PASV_ADDRESS`, varsayılan `127.0.0.1`).
-
-### Adminer
-
-- Tek bir PHP dosyası, kendi php-fpm'iyle ayrı bir konteynerde.
-- NGINX `/adminer/` adresine gelen istekleri `adminer:9000`'a yollar. Ayrı port açılmadı,
-  tek giriş noktası yine NGINX.
-
-### Website (statik CV)
-
-- Saf HTML ve birkaç satır CSS, PHP yok.
-- Python'un hazır `http.server` modülü sunuyor (8080, sadece iç ağ).
-- NGINX `/site/` adresini bu konteynere yönlendirir (`proxy_pass`).
-
-### Backup (kendi seçimim)
-
-**Neden faydalı?** Volume'lar veriyi yeniden başlatmaya karşı korur, ama yanlışlıkla silinen bir
-yazıya, bozuk bir eklenti güncellemesine ya da `make fclean`'e karşı korumaz. Günlük yedekler
-bilinen iyi bir duruma dönmeyi sağlar.
-
-- `cron -f` ön planda çalışan gerçek bir zamanlayıcı (sonsuz döngü değil).
-- Her gün 03:00'te `mariadb-dump` ile veritabanını alır, `gzip` ile sıkıştırır, son 7 yedeği tutar.
-
-```bash
-docker exec backup backup.sh                 # şimdi bir yedek al
-sudo ls /home/<login>/data/backup
-```
-
----
-
-## 14. Veri neden kalıcı?
+## 13. Veri neden kalıcı?
 
 Veri konteynerde değil, `/home/<login>/data` içindeki volume'larda. Ayrıca `init.sh`'lar eski
 kurulumu görünce yeniden kurmuyor: MariaDB veritabanı klasörüne, WordPress `wp-config.php`
@@ -780,7 +703,7 @@ dosyasına bakıyor.
 
 ---
 
-## 15. Port değiştirme (değerlendirmede kesin istenir)
+## 14. Port değiştirme (değerlendirmede kesin istenir)
 
 **Genel kural:** Dosyaları değiştir, sonra `make down && make`.
 
@@ -806,7 +729,7 @@ Adım adım uygulamalı hâli `TEST_GUIDE.md` içinde.
 
 ---
 
-## 16. Savunma soruları ve kısa cevaplar
+## 15. Savunma soruları ve kısa cevaplar
 
 Önce kendin sesli cevapla, sonra kontrol et.
 
@@ -841,11 +764,10 @@ Adım adım uygulamalı hâli `TEST_GUIDE.md` içinde.
 | 27 | `restart: always` ile `on-failure` farkı? | `on-failure` sadece hata koduyla çıkınca başlatır. `always` her çıkışta ve Docker yeniden başlayınca da başlatır. |
 | 28 | Neden kendi ağımız var, varsayılan bridge değil? | Varsayılan bridge'de isimle bulma çalışmaz. |
 | 29 | `resolver 127.0.0.11` ne işe yarıyor? | NGINX `wordpress` adını her istekte Docker DNS'ine sorar; WordPress yeni IP alsa da 502 olmaz. |
-| 30 | Bonuslar neden `make bonus` ile ayrı? | Zorunlu kısım bonuslardan etkilenmesin diye. Bonus ancak zorunlu kısım kusursuzsa değerlendiriliyor. |
 
 ---
 
-## 17. Hata görürsen
+## 16. Hata görürsen
 
 | Belirti | Muhtemel sebep | İlk bakılacak yer |
 |---|---|---|

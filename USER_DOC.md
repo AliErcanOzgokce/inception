@@ -41,21 +41,6 @@ passwords. Passwords are applied at the **first** installation: to change a
 WordPress password later, use *Users -> Profile* in the admin panel (or
 `make fclean && make` to reinstall from scratch, which deletes all content).
 
-## Bonus services
-
-Start them with `make bonus` (instead of `make`).
-
-| Service | How to use it |
-|---------|---------------|
-| Static website | `https://<login>.42.fr/site/` |
-| Adminer (database admin) | `https://<login>.42.fr/adminer/`: System *MySQL / MariaDB*, Server `mariadb`, Username `MYSQL_USER`, Password `secrets/db_password.txt`, Database `wordpress` |
-| FTP (WordPress files) | Host `<login>.42.fr` (or the VM's IP), port 21, user `FTP_USER` from `srcs/.env`, password `secrets/ftp_password.txt`. Passive mode. E.g. FileZilla, or `curl ftp://<user>:<password>@<login>.42.fr/ --list-only` |
-| Redis cache | Nothing to do. Check: `docker exec wordpress wp redis status --allow-root` shows `Status: Connected` |
-| Backups | Every day at 03:00 into `/home/<login>/data/backup`. Make one now: `docker exec backup backup.sh` |
-
-If FTP clients connect from another machine, set `FTP_PASV_ADDRESS` in
-`srcs/.env` to the VM's IP, then `make down && make bonus`.
-
 ## Check that the services work
 
 ```sh

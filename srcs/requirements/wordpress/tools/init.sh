@@ -57,29 +57,6 @@ if [ ! -f wp-config.php ]; then
         --user_pass="$WP_USER_PASSWORD"
 fi
 
-# --- bonus: redis object cache, only with `make bonus` (BONUS=1) --------------
-if [ "${BONUS:-0}" = "1" ]; then
-    # After a reboot redis may start a little later: wait (bounded).
-    for i in $(seq 1 30); do
-        getent hosts redis > /dev/null 2>&1 && break
-        echo "[wordpress] waiting for redis ($i/30)"
-        sleep 1
-    done
-    echo "[wordpress] bonus: enabling the redis object cache"
-    wp config set WP_REDIS_HOST redis --allow-root
-    wp config set WP_REDIS_PORT 6379 --raw --allow-root
-    wp config set WP_CACHE_KEY_SALT "$DOMAIN_NAME" --allow-root
-    if ! wp plugin is-installed redis-cache --allow-root; then
-        wp plugin install redis-cache --allow-root
-    fi
-    wp plugin activate redis-cache --allow-root
-    wp redis enable --force --allow-root
-elif [ -f wp-content/object-cache.php ]; then
-    # started without the bonus: remove the cache drop-in, WordPress works as before
-    echo "[wordpress] no bonus: disabling the redis object cache"
-    rm -f wp-content/object-cache.php
-fi
-
 chown -R www-data:www-data /var/www/html
 
 # php-fpm replaces the shell and becomes PID 1.

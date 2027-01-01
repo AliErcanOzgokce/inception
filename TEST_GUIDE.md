@@ -185,64 +185,7 @@ make down && make
 
 ---
 
-## 10. Bonus
-
-```bash
-make bonus
-make ps
-```
-
-✅ 8 satır: `adminer`, `backup`, `ftp`, `mariadb`, `nginx`, `redis`, `website`, `wordpress`.
-
-**CV sitesi:** Tarayıcıda **https://zkayadib.42.fr/site/** → ✅ CV sayfası açılıyor.
-
-**Adminer:** Tarayıcıda **https://zkayadib.42.fr/adminer/**
-
-| Alan | Ne yazacaksın |
-|---|---|
-| System | MySQL / MariaDB |
-| Server | `mariadb` |
-| Username | `wpuser` |
-| Password | `cat secrets/db_password.txt` çıktısı |
-| Database | `wordpress` |
-
-✅ Giriş yapınca tablolar görünüyor.
-
-**FTP (FileZilla):**
-
-Şifre: `cat secrets/ftp_password.txt`
-
-| Alan | Ne yazacaksın |
-|---|---|
-| Host | `zkayadib.42.fr` |
-| Username | `ftp42` |
-| Password | yukarıdaki şifre |
-| Port | `21` |
-
-**Quickconnect**'e bas. Şifreleme uyarısı çıkarsa düz FTP'yi kabul et.
-✅ Sağ tarafta WordPress dosyaları (`wp-config.php`, `wp-content` ...) görünüyor.
-✅ Bir dosyayı sağa sürükle → yükleniyor.
-
-**Redis:**
-
-```bash
-docker exec wordpress wp redis status --allow-root | grep Status
-```
-
-✅ `Status: Connected`
-
-**Backup:**
-
-```bash
-docker exec backup backup.sh
-sudo ls /home/zkayadib/data/backup
-```
-
-✅ `wordpress_<tarih>.sql.gz` dosyası oluştu.
-
----
-
-## 11. Bitirince
+## 10. Bitirince
 
 ```bash
 make down      # durdurur, veriler kalır

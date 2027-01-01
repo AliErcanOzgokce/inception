@@ -3,8 +3,7 @@
 ## Prerequisites
 
 * A Linux virtual machine (e.g. Debian) with: `docker`, the `docker compose`
-  plugin (v2.20 or newer, for `depends_on.required`), `make`, `openssl`, and
-  `sudo` rights.
+  plugin, `make`, `openssl`, and `sudo` rights.
 * Your user in the `docker` group: `sudo usermod -aG docker $USER` (log in again).
 
 ## Set up from scratch
@@ -22,7 +21,6 @@ make setup
 | `secrets/db_password.txt` | password of the WordPress DB user |
 | `secrets/db_root_password.txt` | MariaDB root password |
 | `secrets/credentials.txt` | `WP_ADMIN_PASSWORD=...` and `WP_USER_PASSWORD=...` |
-| `secrets/ftp_password.txt` | password of the FTP user (bonus) |
 
 Then add the domain to `/etc/hosts`:
 
@@ -42,13 +40,6 @@ The Makefile calls `docker compose -f srcs/docker-compose.yml`, which builds
 each image from `srcs/requirements/<service>/Dockerfile` and tags it
 `<service>:inception`.
 
-`make bonus` runs `BONUS=1 docker compose --profile bonus up -d --build`: the
-bonus services are in the same Compose file under the profile `bonus`, and
-`BONUS=1` tells the wordpress entrypoint to enable the redis cache. Switching
-between `make` and `make bonus` recreates the wordpress container (its
-`BONUS` variable changes); the data is kept. `stop`, `down`, `clean` etc. always
-include the bonus profile.
-
 ## Layout
 
 ```
@@ -61,12 +52,6 @@ srcs/
     mariadb/   Dockerfile  conf/50-server.cnf          tools/init.sh
     wordpress/ Dockerfile  conf/www.conf               tools/init.sh
     nginx/     Dockerfile  conf/inception.conf.template tools/init.sh
-    bonus/
-      redis/   Dockerfile  conf/inception.conf
-      ftp/     Dockerfile  conf/vsftpd.conf.template   tools/init.sh
-      adminer/ Dockerfile  conf/www.conf
-      website/ Dockerfile  site/ (index.html, style.css)
-      backup/  Dockerfile  tools/init.sh tools/backup.sh
 ```
 
 Every `init.sh` performs the first-run setup and ends with `exec "$@"`, so the
@@ -109,24 +94,6 @@ request time, so a recreated wordpress container with a new IP does not cause
 |--------|-----------|----------------|
 | `mariadb`   | `/var/lib/mysql` in `mariadb` | `/home/<login>/data/mariadb` |
 | `wordpress` | `/var/www/html` in `wordpress` and `nginx` | `/home/<login>/data/wordpress` |
-
-| `backup` (bonus) | `/backup` in `backup` | `/home/<login>/data/backup` |
-
-Restore a dump (bonus):
-
-```sh
-gunzip -c /home/<login>/data/backup/wordpress_<date>.sql.gz \
-  | docker exec -i mariadb sh -c 'mariadb -u root -p"$(cat /run/secrets/db_root_password)" wordpress'
-```
-
-Bonus commands:
-
-```sh
-docker exec wordpress wp redis status --allow-root   # Status: Connected
-docker exec redis redis-cli info stats | grep keyspace
-docker exec ftp cat /var/log/vsftpd.log
-docker exec backup backup.sh && ls /home/<login>/data/backup
-```
 
 They are named volumes (`local` driver, `driver_opts` set the host directory),
 so the data survives `make down`, `make clean`, container crashes and VM

@@ -29,24 +29,4 @@ server {
         include snippets/fastcgi-php.conf;
         fastcgi_pass $php_upstream;
     }
-
-    # --- bonus (`make bonus`). Without the bonus containers these paths
-    # --- return 502; the rest of the site is not affected.
-
-    # Adminer: one PHP file in the adminer container.
-    set $adminer_upstream adminer:9000;
-    location = /adminer { return 301 /adminer/; }
-    location ^~ /adminer/ {
-        include fastcgi_params;
-        fastcgi_param SCRIPT_FILENAME /var/www/adminer/index.php;
-        fastcgi_pass $adminer_upstream;
-    }
-
-    # Static website (no PHP) served by the website container.
-    set $website_upstream website:8080;
-    location = /site { return 301 /site/; }
-    location ^~ /site/ {
-        proxy_set_header Host $host;
-        proxy_pass http://$website_upstream;
-    }
 }
